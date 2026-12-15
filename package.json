@@ -1,0 +1,8 @@
+{
+  "name":"xangi-library",
+  "version":"0.1.0",
+  "private":true,
+  "type":"module",
+  "engines":{"node":">=22"},
+  "scripts":{"test":"node --test","check":"node --check src/main.mjs && node --check src/server.mjs && node --check src/ndl.mjs && node --check src/images.mjs && node --check src/foreign.mjs"}
+}

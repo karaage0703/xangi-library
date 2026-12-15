@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>xangi-library</title>
+<style>
+:root{--paper:#faf8f2;--ink:#202f2c;--sub:#555f59;--line:#d4d5ca;--green:#005c4d;--tint:#e1ede6;--field:white;--alert:#922e16}
+:root[data-theme=dark]{color-scheme:dark;--paper:#18201e;--ink:#f2eee5;--sub:#b8c5be;--line:#465552;--green:#94dec7;--tint:#24413b;--field:#192824;--alert:#ffac87}
+*{box-sizing:border-box}
+body{max-width:960px;padding:0 clamp(16px,4vw,48px) 48px;margin:auto;background:var(--paper);color:var(--ink);font:14px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}
+header,nav,.row,.links{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{border-bottom:2px solid;padding:16px 0}
+h1{display:flex;align-items:center;margin:0;font:bold 22px Georgia,serif;gap:10px}
+svg{color:var(--green)}
+button,input,select{font:inherit;color:inherit;min-height:44px;padding:8px 14px;border-radius:6px;background:transparent;border:1px solid var(--line)}
+button,select{cursor:pointer}
+button,a{color:var(--green);font-weight:600}
+button:hover,button[aria-pressed=true]{background:var(--tint)}
+button:disabled{opacity:.55;cursor:wait}
+nav{gap:3px}
+nav button{border-color:transparent}
+:focus-visible{outline:3px solid var(--green);outline-offset:3px}
+form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:end;margin:32px 0 16px}
+label{font-weight:600;font-size:13px}
+input,select{display:block;width:100%;margin-top:6px;background:var(--field);border-color:var(--sub);font:16px system-ui;min-height:48px}
+form button{min-height:48px;padding:0 24px;background:var(--green);color:var(--paper);border:none}
+form button:hover{background:var(--green);filter:brightness(1.2)}
+h2{font-size:16px;margin:24px 0 12px}
+p{margin:4px 0 8px}
+small,.meta{color:var(--sub);font-size:13px}
+#warning,#notice{color:var(--alert);white-space:pre-line}
+article{border-top:1px solid var(--line);padding:18px 0;display:flex;align-items:flex-start;gap:18px}
+article div{flex:1;min-width:0}
+article img{display:block;max-width:100%;max-height:210px;margin:8px 0;object-fit:contain}
+h3{font:600 19px/1.6 Georgia,"Yu Mincho",serif;margin:4px 0}
+a{text-underline-offset:4px}
+.links a{padding:10px 0}
+article p{white-space:pre-wrap}
+[hidden]{display:none!important}
+@media(max-width:680px){
+form{grid-template-columns:minmax(0,1fr) auto;margin-top:16px}
+form label:first-child{grid-column:1/-1}
+select{padding:8px 4px}
+article{display:block}
+nav button{padding:8px}
+header{gap:6px}
+nav{width:100%}
+nav button{flex:1}
+}
+summary{cursor:pointer;color:var(--green);margin-top:12px}details form{margin:10px 0}article section{border-top:1px solid var(--line);padding:12px 0}article section button{margin-left:12px}
+</style>
+<header>
+<h1><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 5Q9 3 15 8Q21 3 28 5V24Q21 22 15 27Q9 22 2 24Z M15 8V27 M6 10L11 12 M6 15L11 17"/></svg>xangi-library</h1>
+<nav aria-label="図書館"><button id="home">ホーム</button><button id="find">資料検索</button><button id="shelf">本棚 <span id="count"></span></button></nav>
+</header>
+<main>
+<form id="form" role="search">
+<label>キーワード<input id="q" type="search" placeholder="書名・著者名・ことば" required maxlength="120"></label>
+<label>検索先<select id="source"><option value="all">すべての図書館</option><option value="ndl">国立国会図書館</option><option value="illustrations">国立国会図書館・図版</option><option value="aozora">青空文庫</option><option value="openlibrary">Open Library</option><option value="osaka">大阪市立図書館デジタルアーカイブ</option></select></label>
+<button id="submit">検索</button>
+</form>
+<p role="alert" id="notice"></p>
+<div class="row"><h2 id="status" role="status"></h2><button hidden id="export">本棚をJSONLで保存</button></div>
+<p id="warning"></p>
+<section id="items" aria-labelledby="status"></section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const media = matchMedia('(prefers-color-scheme: dark)');
+function theme() {
+  if (!document.documentElement.dataset.xangiEmbedded)
+    document.documentElement.dataset.theme = media.matches ? 'dark' : 'light';
+}
+theme();
+media.addEventListener('change', theme);
+const names = new Map([...$('source').options].map(o => [o.value, o.text]));
+const storageKey = 'xangi-library:shelf:v1:' + location.pathname.replace(/\/$/, '');
+const idOf = item => JSON.stringify([item.source, String(item.id)]);
+const books = new Map();
+try {
+  const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
+  for (const item of stored) if (item?.id != null) books.set(idOf(item), item);
+} catch {
+  $('notice').textContent = '本棚を読み込めませんでした。ブラウザの保存設定を確認してください。';
+}
+let activeSearch;
+let shelf = false, results = [], heading = '', warning = '';
+function element(tag, text, parent) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function addLink(parent, label, value) {
+  if (!value) return;
+  let url;
+  try { url = new URL(value); } catch { return; }
+  if (url.protocol !== 'https:' || url.username || url.password) return;
+  const link = element('a', label + ' ↗', parent);
+  link.href = url.href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+}
+// Inline reading
+function endpoint(name) {
+  const url = new URL(location.href);
+  url.pathname = url.pathname.replace(/\/ui\/?$/, url.pathname.includes('/api/extensions/') ? '/service/' : '/');
+  return new URL(name, url);
+}
+function addReader(parent,item) {
+  const details = element('details','',parent);
+  element('summary','この本の中を検索',details);
+  const form = element('form','',details);
+  const label = element('label','本文のキーワード',form);
+  const input = element('input','',label);
+  input.required = true;
+  input.maxLength = 120;
+  input.value = $('q').value;
+  const button = element('button','本文検索',form);
+  const output = element('div','',details);
+  output.setAttribute('aria-live','polite');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const url = endpoint('pages');
+    url.search = new URLSearchParams({pid:item.id,q:input.value.trim()});
+    button.disabled = true;
+    output.textContent = '検索中…';
+    try {
+      const data = await (await fetch(url)).json();
+      if (!data.items) throw new Error(data.error || '取得できませんでした');
+      output.textContent = data.items.length ? '' : 'OCRで該当するコマが見つかりませんでした。';
+      for (const hit of data.items) {
+        const block = element('section','',output);
+        element('p',hit.snippet,block);
+        addLink(block,hit.page + 'コマ目',hit.url);
+        const read = element('button','OCRを読む',block);
+        read.onclick = async () => {
+          const page = endpoint('page');
+          page.search = new URLSearchParams({pid:item.id,page:hit.page});
+          read.disabled = true;
+          try {
+            const result = await (await fetch(page)).json();
+            if (!result.ocr) throw new Error(result.error || 'OCRなし');
+            const body = element('p',result.ocr,block);
+            body.style.whiteSpace = 'pre-wrap';
+            read.remove();
+          } catch (error) { read.disabled = false; read.textContent = error.message + '（再試行）'; }
+        };
+      }
+    } catch (error) {output.textContent = error.message;}
+    finally {button.disabled = false;}
+  };
+}
+function toggle(item, button, index) {
+  const key = idOf(item);
+  if (books.has(key)) books.delete(key);
+  else books.set(key, item);
+  try {
+    localStorage.setItem(storageKey, JSON.stringify([...books.values()]));
+    $('notice').textContent = '';
+  } catch {
+    $('notice').textContent = '本棚をブラウザに保存できません。この画面を閉じる前にJSONLで保存してください。';
+  }
+  if (shelf) {
+    render();
+    const buttons = $('items').querySelectorAll('article > button');
+    (buttons[index] || buttons[index-1] || $('find')).focus();
+  } else {
+    $('count').textContent = books.size;
+    labelSave(item, button);
+  }
+}
+function labelSave(item, button) {
+  const saved = books.has(idOf(item));
+  button.textContent = saved ? '本棚から外す' : '＋ 本棚に追加';
+  button.setAttribute('aria-label', item.title + 'を' + (saved ? '本棚から外す' : '本棚に追加'));
+}
+function render() {
+  const onHome = !shelf && !heading;
+  $('home').setAttribute('aria-pressed', onHome);
+  $('find').setAttribute('aria-pressed', !shelf && !onHome);
+  $('shelf').setAttribute('aria-pressed', shelf);
+  $('count').textContent = books.size;
+  $('form').hidden = shelf;
+  $('export').hidden = !shelf || !books.size;
+  $('status').textContent = shelf ? '本棚　' + books.size + '件' : heading;
+  $('warning').textContent = shelf ? '' : warning;
+  const list = $('items');
+  list.replaceChildren();
+  if (shelf) element('p', books.size ? 'このブラウザに保存した資料です。' : '資料検索で「本棚に追加」を選ぶと、ここに保存できます。', list);
+  const rows = shelf ? [...books.values()].reverse() : results;
+  rows.forEach((item, index) => {
+    const row = element('article', '', list);
+    const content = element('div', '', row);
+    element('small', [names.get(item.source) || item.source, item.author, item.year].filter(Boolean).join('　·　'), content);
+    element('h3', item.title || '書名不明', content);
+    if (typeof item.image === 'string' && /^https:\/\/(dl\.ndl\.go\.jp|lab\.ndl\.go\.jp|covers\.openlibrary\.org|image\.oml\.city\.osaka\.lg\.jp)\//.test(item.image)) {
+      const img = element('img', '', content);
+      img.alt = '';
+      img.loading = 'lazy';
+      img.onerror = () => img.remove();
+      const preview = endpoint('thumbnail');
+      preview.searchParams.set('url',item.image);
+      img.src = preview.href;
+    }
+    if (item.snippet) element('p', item.snippet, content);
+    const links = element('div', '', content);
+    links.className = 'links';
+    addLink(links, '出典を開く', item.url);
+    addLink(links, '本文', item.textUrl);
+    addLink(links, '画像', item.image);
+    if (item.source === 'ndl') addReader(content,item);
+    const button = element('button', '', row);
+    labelSave(item, button);
+    button.onclick = () => toggle(item, button, index);
+  });
+}
+$('home').onclick = () => {
+  activeSearch?.abort();
+  activeSearch = undefined;
+  $('submit').disabled = false;
+  $('form').reset();
+  shelf = false;
+  results = [];
+  warning = '';
+  heading = '';
+  render();
+  $('q').focus();
+};
+$('shelf').onclick = () => { shelf = true; render(); };
+$('find').onclick = () => { shelf = false; render(); $('q').focus(); };
+$('export').onclick = () => {
+  const file = new Blob([...books.values()].map(book => JSON.stringify(book) + '\n'), {type:'application/x-ndjson'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = 'xangi-library.jsonl';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+};
+$('form').onsubmit = async event => {
+  event.preventDefault();
+  const q = $('q').value.trim();
+  if (!q || $('submit').disabled) return;
+  const source = $('source').value;
+  const path = endpoint('search');
+  path.search = new URLSearchParams({q, source});
+  const controller = new AbortController();
+  activeSearch = controller;
+  $('submit').disabled = true;
+  heading = '「' + q + '」を検索中…';
+  results = [];
+  warning = '';
+  render();
+  try {
+    const res = await fetch(path, {signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])});
+    const data = await res.json();
+    if (controller.signal.aborted) return;
+    if (!res.ok || !Array.isArray(data.items)) throw new Error(data.error || data.errors?.map(e=>e.message).join('、') || '検索できませんでした。');
+    results = data.items.filter(item => item?.id != null);
+    warning = (data.errors || []).map(e => (names.get(e.source) || e.source) + '　' + e.message).join('\n');
+    if (q.length === 1 && ['all','ndl'].includes(source) && !results.some(x=>x.source==='ndl')) warning += "\n国立国会図書館の書籍は該当なし。長い語か図版検索も試してください。";
+    heading = '「' + q + '」' + (results.length ? results.length + '件を表示' : warning ? '取得できた資料はありません' : '該当する資料はありません');
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    heading = '検索できませんでした';
+    warning = error.message;
+  } finally {
+    if (activeSearch === controller) {
+      activeSearch = undefined;
+      $('submit').disabled = false;
+      render();
+    }
+  }
+};
+render();
+</script>
+</html>
