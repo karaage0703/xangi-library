@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 2,
+  "id": "xangi-library",
+  "displayName": "xangi-library",
+  "icon": "assets/icon.svg",
+  "version": "0.1.0",
+  "entrypoint": "scripts/xangi-extension",
+  "runtime": {
+    "kind": "managed-http"
+  },
+  "setup": {
+    "instructions": "XANGI_SETUP.md"
+  },
+  "permissions": [
+    "Search NDL, Osaka Municipal Library and Open Library with submitted terms, retrieve Aozora Bunko catalog and preview images",
+    "Store selected records in browser local storage"
+  ],
+  "capabilities": [
+    {
+      "id": "library.search",
+      "protocol": "http",
+      "healthPath": "/health"
+    }
+  ],
+  "ui": {
+    "capability": "library.search",
+    "path": "/ui"
+  }
+}
