@@ -2,11 +2,11 @@
 
 古い工作本の仕掛けを3Dプリンタで試すためのスキルです。標準はネジ・ナット・接着剤不要で、印刷した部品だけで組み立てます。例として「この図の玩具を樹脂で作りたい。ベッドは180 mm角、追加部材なし」と伝えます。原図を直接渡すか、[xs-library](../xs-library/README.md) と xangi-library で資料を探せます。
 
-## 犬の首振りを作る
+## 参考作例「犬の首振り」
 
 [1922年の第四十三図](https://dl.ndl.go.jp/pid/925190/74) をもとに、車輪から首に動きを伝えるリンクを設計した例です。[作例の説明](examples/dog/README.md)も参照してください。
 
-以下はワークスペースに [cad-coworker](https://github.com/karaage0703/cad-coworker) と本スキルを配置し、CadQuery 環境を準備した場合の例です。出力先には未作成のディレクトリを指定します。印刷や資料検索をせずに試せます。
+機構や寸法は題材に合わせて決めてください。以下はワークスペースに [cad-coworker](https://github.com/karaage0703/cad-coworker) と本スキルを配置し、CadQuery 環境を準備した場合の例です。出力先には未作成のディレクトリを指定します。印刷や資料検索をせずに試せます。
 
 ```bash
 S=skills/xs-retro-maker
