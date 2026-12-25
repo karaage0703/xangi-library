@@ -3,6 +3,7 @@
 import cadquery as cq
 
 BORE = 5.5  # 回転穴径 [mm] @min=5.4 @max=5.7 @step=0.1
+ROD_PITCH = 47.0  # 連結棒の穴間距離 [mm] @min=46 @max=48 @step=0.5
 ECC = 8.8  # 偏心量 [mm] @min=8.6 @max=9 @step=0.2
 RADIUS = 19.0  # 車輪半径 [mm] @min=18 @max=19 @step=0.5
 MOUTH = 3.4  # クリップ入口 [mm] @min=3.2 @max=3.6 @step=0.1
@@ -79,7 +80,10 @@ ear = (
 head = drill(badge(badge(head, -12, 71, 2.6), -31, 62, 3.3).union(ear), [(23, 53)])
 wheel = drill(disk(0, 0, RADIUS), [(0, 0)])
 
-rod = drill(profile([(-5, -5), (5, -5), (5, 48), (-5, 48)], 4.9), [(0, 0), (0, 43)])
+rod = drill(
+    profile([(-5, -5), (5, -5), (5, ROD_PITCH + 5), (-5, ROD_PITCH + 5)], 4.9),
+    [(0, 0), (0, ROD_PITCH)],
+)
 
 
 def shaft(length):
